@@ -1,0 +1,9 @@
+Aegasis Labs – Company Overview
+
+Aegasis Labs is a technology company focused on building document-based question answering systems and semantic search applications. We combine vector embeddings with large language models to help users find answers quickly in large corpora of text.
+
+Our core product is an API that ingests documents, indexes them using embeddings (e.g. OpenAI text-embedding-ada-002), and answers natural language questions by retrieving relevant chunks and synthesizing answers with an LLM. We support plain text and structured documents. The system is designed for reliability and ease of integration: REST endpoints for indexing, querying, listing, and deleting documents.
+
+The engineering team uses Python, FastAPI, and FAISS for the vector store. We prefer async workflows and clear separation between configuration, models, services, and API routes. All code is type-hinted and documented so that new contributors can onboard quickly.
+
+For support or partnership inquiries, contact the team through the official website. We are based in the United States and serve customers globally.

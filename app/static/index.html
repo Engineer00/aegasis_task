@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document Q&A</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 1.5rem; }
+    h1 { margin-top: 0; }
+    section { margin-bottom: 2rem; }
+    label { display: block; margin-bottom: 0.25rem; font-weight: 500; }
+    input[type="text"], textarea { width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; }
+    textarea { min-height: 80px; resize: vertical; }
+    button { padding: 0.5rem 1rem; cursor: pointer; background: #2563eb; color: white; border: none; border-radius: 4px; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .api-key { margin-bottom: 1rem; }
+    .api-key input { max-width: 320px; }
+    .result { margin-top: 1rem; padding: 1rem; background: #f1f5f9; border-radius: 6px; white-space: pre-wrap; }
+    .sources { margin-top: 0.5rem; font-size: 0.9rem; }
+    .sources summary { cursor: pointer; }
+    .error { color: #b91c1c; }
+    .streaming { min-height: 2rem; }
+  </style>
+</head>
+<body>
+  <h1>Document Q&A</h1>
+  <p>Upload documents (TXT, PDF, or Markdown), then ask questions. Your API key is required for all actions.</p>
+
+  <section>
+    <label class="api-key">API key (required)</label>
+    <input type="password" id="apiKey" placeholder="Enter the value from AUTH_API_KEY in .env">
+  </section>
+
+  <section>
+    <h2>Upload documents</h2>
+    <label>Files (TXT, PDF, or Markdown)</label>
+    <input type="file" id="files" multiple accept=".txt,.pdf,.md">
+    <button type="button" id="uploadBtn">Upload</button>
+    <div id="uploadResult" class="result" style="display:none;"></div>
+  </section>
+
+  <section>
+    <h2>Ask a question</h2>
+    <label>Question</label>
+    <textarea id="question" placeholder="e.g. What does the document say about…?"></textarea>
+    <label><input type="checkbox" id="streamCheck"> Stream response</label>
+    <button type="button" id="queryBtn">Ask</button>
+    <div id="queryResult" class="result" style="display:none;"></div>
+    <div id="querySources" class="sources" style="display:none;"></div>
+  </section>
+
+  <section>
+    <h2>Indexed documents</h2>
+    <button type="button" id="listBtn">Refresh list</button>
+    <div id="listResult" class="result" style="display:none;"></div>
+  </section>
+
+  <script>
+    const apiKey = () => document.getElementById('apiKey').value.trim();
+    const headers = () => {
+      const h = { 'Content-Type': 'application/json' };
+      if (apiKey()) h['X-API-Key'] = apiKey();
+      return h;
+    };
+    const formHeaders = () => apiKey() ? { 'X-API-Key': apiKey() } : {};
+
+    document.getElementById('uploadBtn').onclick = async () => {
+      const input = document.getElementById('files');
+      const out = document.getElementById('uploadResult');
+      out.style.display = 'block';
+      out.classList.remove('error');
+      if (!input.files.length) { out.textContent = 'Select at least one file.'; return; }
+      out.textContent = 'Uploading...';
+      const fd = new FormData();
+      for (const f of input.files) fd.append('files', f);
+      try {
+        const r = await fetch('/documents/upload', { method: 'POST', body: fd, headers: formHeaders() });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) { out.textContent = data.detail || r.statusText; out.classList.add('error'); return; }
+        out.textContent = 'Uploaded: ' + data.map(d => d.title + ' (' + d.id + ')').join(', ');
+      } catch (e) { out.textContent = e.message; out.classList.add('error'); }
+    };
+
+    document.getElementById('queryBtn').onclick = async () => {
+      const q = document.getElementById('question').value.trim();
+      const stream = document.getElementById('streamCheck').checked;
+      const out = document.getElementById('queryResult');
+      const sourcesEl = document.getElementById('querySources');
+      out.style.display = 'block';
+      sourcesEl.style.display = 'none';
+      out.classList.remove('error');
+      if (!q) { out.textContent = 'Enter a question.'; return; }
+
+      if (stream) {
+        out.textContent = '';
+        out.classList.add('streaming');
+        try {
+          const r = await fetch('/query/stream', { method: 'POST', headers: headers(), body: JSON.stringify({ question: q }) });
+          if (!r.ok) { const d = await r.json().catch(() => ({})); out.textContent = r.status === 401 ? (d.detail || 'Unauthorized') + '. Enter your AUTH_API_KEY value in the API key field above.' : (d.detail || r.statusText); out.classList.add('error'); return; }
+          const reader = r.body.getReader();
+          const dec = new TextDecoder();
+          let buffer = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += dec.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (line.startsWith('data: ')) {
+                try {
+                  const obj = JSON.parse(line.slice(6));
+                  if (obj.type === 'chunk') out.textContent += obj.content || '';
+                  if (obj.type === 'done') {
+                    if (obj.sources && obj.sources.length) {
+                      sourcesEl.innerHTML = '<details><summary>Sources (' + obj.sources.length + ')</summary><pre>' + JSON.stringify(obj.sources, null, 2) + '</pre></details>';
+                      sourcesEl.style.display = 'block';
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+          }
+          out.classList.remove('streaming');
+        } catch (e) { out.textContent = e.message; out.classList.add('error'); }
+        return;
+      }
+
+      out.textContent = 'Asking...';
+      try {
+        const r = await fetch('/query', { method: 'POST', headers: headers(), body: JSON.stringify({ question: q }) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) { out.textContent = r.status === 401 ? (data.detail || 'Unauthorized') + '. Enter your AUTH_API_KEY value in the API key field above.' : (data.detail || r.statusText); out.classList.add('error'); return; }
+        out.textContent = data.answer || '(No answer)';
+        if (data.sources && data.sources.length) {
+          sourcesEl.innerHTML = '<details><summary>Sources (' + data.sources.length + ')</summary><pre>' + JSON.stringify(data.sources, null, 2) + '</pre></details>';
+          sourcesEl.style.display = 'block';
+        }
+      } catch (e) { out.textContent = e.message; out.classList.add('error'); }
+    };
+
+    document.getElementById('listBtn').onclick = async () => {
+      const out = document.getElementById('listResult');
+      out.style.display = 'block';
+      out.classList.remove('error');
+      out.textContent = 'Loading...';
+      try {
+        const r = await fetch('/documents', { headers: formHeaders() });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) { out.textContent = data.detail || r.statusText; out.classList.add('error'); return; }
+        out.textContent = data.length ? data.map(d => d.title + ' — ' + d.id).join('\n') : 'No documents indexed.';
+      } catch (e) { out.textContent = e.message; out.classList.add('error'); }
+    };
+  </script>
+</body>
+</html>

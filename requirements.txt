@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+openai
+faiss-cpu
+python-dotenv
+pydantic
+pydantic-settings
+numpy
+langchain
+langchain-community
+langchain-text-splitters
+pypdf

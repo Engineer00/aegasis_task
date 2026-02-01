@@ -1,0 +1,28 @@
+[project]
+name = "aegasis-labs-doc-qa"
+description = "Document-based question answering API (FastAPI, FAISS, OpenAI)"
+readme = "README.md"
+requires-python = ">=3.12.10,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "openai",
+    "faiss-cpu",
+    "python-dotenv",
+    "pydantic",
+    "pydantic-settings",
+    "numpy",
+    "langchain",
+    "langchain-openai",
+    "langchain-community",
+    "langchain-text-splitters",
+    "pypdf",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]

@@ -1,0 +1,13 @@
+API Usage Guide
+
+This guide explains how to use the Document Q&A API.
+
+Indexing documents: Send a POST request to /documents with a JSON body containing a list of documents. Each document must have a "title" (string) and "content" (plain text). The server will split content into chunks, embed them, and store them in the vector index. The response returns a list of document objects with "id" and "title" for each ingested document. Save the "id" if you need to delete a document later.
+
+Listing documents: Send a GET request to /documents. The response is a list of all indexed documents with their "id" and "title". No request body is required.
+
+Deleting a document: Send a DELETE request to /documents/{doc_id} where doc_id is the UUID returned when you indexed the document. The server removes all chunks for that document from the index. Returns 204 on success and 404 if the document is not found.
+
+Asking questions: Send a POST request to /query with a JSON body containing "question" (string). The server embeds the question, retrieves the most similar chunks from the vector store, and uses the LLM to generate an answer based only on that context. The response includes "answer" (the generated text) and "sources" (the chunks that were used). If no documents are indexed, the API returns an error asking you to add documents first.
+
+Best practices: Use descriptive titles so that source citations are meaningful. Keep document content in plain text for best embedding quality. For very long documents, the default chunk size and overlap balance context and retrieval; you can tune these via environment variables if needed.
